@@ -238,12 +238,12 @@ const saveBrand = async () => {
   }
 
   try {
-    if (editorMode.value === 'add') {
-      await adminStore.createBrand(payload)
-    } else {
-      await adminStore.updateBrand(brandForm.id, payload)
+    const res = editorMode.value === 'add'
+      ? await adminStore.createBrand(payload)
+      : await adminStore.updateBrand(brandForm.id, payload)
+    if (res?.success) {
+      currentView.value = 'list'
     }
-    currentView.value = 'list'
   } catch (err) {
     console.error('Failed to save brand:', err)
   } finally {

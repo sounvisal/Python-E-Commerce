@@ -694,7 +694,6 @@ import { useNotificationStore } from '@/stores/notification'
 import axios from 'axios'
 import { rememberOrderAccess } from '@/utils/orderAccess'
 import LocationMapPicker from '@/components/checkout/LocationMapPicker.vue'
-import KHQRModal from '@/components/checkout/KHQRModal.vue'
 import {
   User,
   Phone,
@@ -771,9 +770,6 @@ watch(
 
 const submitting = ref(false)
 const submitError = ref('')
-const showKHQRModal = ref(false)
-const pendingKhqrOrder = ref(null)
-const khqrAvailable = ref(true)
 const reviewedQuote = ref(null)
 const checkoutInput = computed(() => ({
   customer_name: form.customer_name.trim(),
@@ -946,19 +942,6 @@ async function applyPromo() {
 }
 
 const attemptStorageKey = 'lumea_checkout_attempt'
-const pendingPaymentKey = 'lumea_pending_khqr'
-
-function restorePendingPayment() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(pendingPaymentKey))
-    if (!saved || saved.accountId !== (authStore.user?.id ?? null)) return
-    if (!saved.order?.order_number || !Number.isFinite(saved.order.total) || !saved.order.expires_at) return
-    pendingKhqrOrder.value = saved.order
-    showKHQRModal.value = true
-  } catch {
-    sessionStorage.removeItem(pendingPaymentKey)
-  }
-}
 
 async function getCheckoutKey(signature) {
   const fingerprint = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature))
@@ -976,7 +959,7 @@ async function handleSubmitOrder() {
     router.push({ path: '/login', query: { redirect: '/checkout' } })
     return
   }
-  if (submitting.value || showKHQRModal.value || !cartStore.items.length) return
+  if (submitting.value || !cartStore.items.length) return
   const details = checkoutInput.value
   if (!details.customer_name || !details.customer_email || !details.customer_phone || !details.shipping_address) {
     submitError.value = 'Please complete all required fields.'
@@ -1015,22 +998,8 @@ async function handleSubmitOrder() {
 
 function completeCheckout(orderNumber) {
   sessionStorage.removeItem(attemptStorageKey)
-  sessionStorage.removeItem(pendingPaymentKey)
   cartStore.clearCart()
   router.push({ name: 'order-success', params: { orderNumber } })
-}
-
-function handleKHQRApproved({ orderNumber }) {
-  showKHQRModal.value = false
-  completeCheckout(orderNumber)
-}
-
-function handleKHQRCancelled({ closed, message } = {}) {
-  if (closed) sessionStorage.removeItem(attemptStorageKey)
-  sessionStorage.removeItem(pendingPaymentKey)
-  if (message) submitError.value = message
-  showKHQRModal.value = false
-  pendingKhqrOrder.value = null
 }
 
 </script>

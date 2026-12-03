@@ -3,6 +3,7 @@ from app.services.order_lifecycle import transition_order
 from app.services.review_metrics import refresh_rating
 import math
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, asc, or_
 
 from app.core.database import get_db
+from app.core.security import get_password_hash
 from app.models.order import Order, OrderItem
 from app.models.product import Product
 from app.models.category import Category
@@ -401,6 +403,35 @@ def admin_confirm_cod(
         "data": format_order(order)
     }
 
+@router.get("/products")
+def get_admin_products(
+    search: Optional[str] = None,
+    limit: int = Query(1000, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db)
+):
+    """List full catalog products for Admin Console ordered newest first."""
+    query = db.query(Product)
+    if search and search.strip():
+        s = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                Product.name.ilike(s),
+                Product.brand.ilike(s),
+                Product.category_name.ilike(s),
+                Product.slug.ilike(s),
+            )
+        )
+    total = query.count()
+    products = query.order_by(Product.id.desc()).offset(offset).limit(limit).all()
+    return {
+        "status": "success",
+        "count": len(products),
+        "total": total,
+        "data": products
+    }
+
+
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def admin_create_product(
     payload: ProductAdminCreate,
@@ -758,6 +789,93 @@ def get_admin_customers(
         }
     }
 
+
+class CustomerAdminCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=150)
+    email: str = Field(min_length=3, max_length=150)
+    phone: Optional[str] = ""
+    tier: Optional[str] = "Member"
+    location: Optional[str] = "Cambodia"
+    city: Optional[str] = "Phnom Penh"
+    password: Optional[str] = None
+
+
+@router.post("/customers", status_code=status.HTTP_201_CREATED)
+def create_admin_customer(payload: CustomerAdminCreate, db: Session = Depends(get_db)):
+    """Create a new customer account from the Admin Console."""
+    clean_name = payload.name.strip()
+    clean_email = payload.email.strip().lower()
+    if not clean_name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Customer name is required.")
+    if "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address.")
+
+    existing = db.query(User).filter(func.lower(User.email) == clean_email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A customer with this email address already exists."
+        )
+
+    parts = clean_name.split(" ", 1)
+    first_name = parts[0]
+    last_name = parts[1] if len(parts) > 1 else ""
+    raw_password = (payload.password or "").strip() or secrets.token_urlsafe(24)
+    clean_phone = (payload.phone or "").strip()
+    clean_city = (payload.city or "").strip() or "Phnom Penh"
+    clean_location = (payload.location or "").strip() or "Cambodia"
+    clean_tier = (payload.tier or "").strip() or "Member"
+
+    new_user = User(
+        name=clean_name,
+        first_name=first_name,
+        last_name=last_name,
+        email=clean_email,
+        hashed_password=get_password_hash(raw_password),
+        phone=clean_phone,
+        role="customer",
+        tier=clean_tier,
+        reward_points=0,
+        avatar="/images/avatars/avatar-default.png",
+        profile_data={
+            "addresses": [
+                {
+                    "name": clean_name,
+                    "tag": "Primary",
+                    "street": "",
+                    "commune": "",
+                    "district": "",
+                    "city": clean_city,
+                    "postalCode": "",
+                    "country": clean_location,
+                    "phone": clean_phone,
+                    "isDefault": True,
+                }
+            ]
+        },
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return {
+        "status": "success",
+        "message": f"Customer '{new_user.name}' added successfully",
+        "data": {
+            "id": new_user.id,
+            "name": new_user.name,
+            "email": new_user.email,
+            "phone": new_user.phone,
+            "role": new_user.role,
+            "tier": new_user.tier,
+            "reward_points": new_user.reward_points,
+            "avatar": new_user.avatar,
+            "created_at": new_user.created_at.isoformat() if new_user.created_at else None,
+            "orders_count": 0,
+            "total_spent": 0.0,
+        },
+    }
+
 # --- Brands Management Endpoints ---
 
 @router.get("/brands")
@@ -765,7 +883,7 @@ def get_admin_brands(db: Session = Depends(get_db)):
     """
     List all skincare brands with product counts and statuses.
     """
-    brands = db.query(Brand).all()
+    brands = db.query(Brand).order_by(Brand.id.desc()).all()
     out = []
     for b in brands:
         prod_count = db.query(Product).filter(Product.brand == b.name).count()
@@ -1113,6 +1231,7 @@ def admin_create_review(payload: ReviewCreatePayload, db: Session = Depends(get_
 
 class QuizUpdatePayload(BaseModel):
     title: Optional[str] = None
+    slug: Optional[str] = None
     description: Optional[str] = None
     status: Optional[str] = None
     target_audience: Optional[str] = None
@@ -1122,6 +1241,10 @@ class QuizUpdatePayload(BaseModel):
     questions_count: Optional[int] = None
     questions_data: Optional[List[Dict[str, Any]]] = None
     settings: Optional[Dict[str, Any]] = None
+
+
+class QuizCreatePayload(QuizUpdatePayload):
+    title: str = Field(min_length=1, max_length=200)
 
 def format_quiz(q: Quiz) -> dict:
     return {
@@ -1187,6 +1310,38 @@ def admin_get_quizzes(
         },
         "data": [format_quiz(q) for q in quizzes]
     }
+
+@router.post("/quizzes", status_code=status.HTTP_201_CREATED)
+def admin_create_quiz(payload: QuizCreatePayload, db: Session = Depends(get_db)):
+    """Create a new diagnostic skin quiz."""
+    clean_title = payload.title.strip()
+    if not clean_title:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quiz title is required.")
+
+    slug = _unique_slug(db, Quiz, payload.slug, clean_title, fallback="quiz")
+    questions_data = payload.questions_data if payload.questions_data is not None else []
+    q = Quiz(
+        title=clean_title,
+        slug=slug,
+        description=payload.description or "",
+        status=(payload.status or "draft").lower(),
+        target_audience=payload.target_audience or "All Audiences",
+        badge=payload.badge or "Skin Type",
+        level=payload.level or "Beginner",
+        cover_image=payload.cover_image or "/images/quiz-model.jpg",
+        questions_data=questions_data,
+        questions_count=len(questions_data) if payload.questions_data is not None else (payload.questions_count or 1),
+        settings=payload.settings or {},
+    )
+    db.add(q)
+    db.commit()
+    db.refresh(q)
+    return {
+        "status": "success",
+        "message": f"Quiz '{q.title}' created successfully",
+        "data": format_quiz(q),
+    }
+
 
 @router.get("/quizzes/{quiz_id}")
 def admin_get_quiz(quiz_id: int, db: Session = Depends(get_db)):

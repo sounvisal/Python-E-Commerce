@@ -67,6 +67,8 @@ const selectAll = ref(false)
 
 // Add Customer modal
 const showAddModal = ref(false)
+const isSavingCustomer = ref(false)
+const addCustomerError = ref('')
 const newCustomerForm = reactive({
   name: '',
   email: '',
@@ -75,6 +77,60 @@ const newCustomerForm = reactive({
   location: 'Cambodia',
   city: 'Phnom Penh'
 })
+
+function resetAddCustomerModal() {
+  newCustomerForm.name = ''
+  newCustomerForm.email = ''
+  newCustomerForm.phone = '+855 12 345 678'
+  newCustomerForm.tier = 'VIP'
+  newCustomerForm.location = 'Cambodia'
+  newCustomerForm.city = 'Phnom Penh'
+  addCustomerError.value = ''
+}
+
+function openAddCustomerModal() {
+  resetAddCustomerModal()
+  showAddModal.value = true
+}
+
+function closeAddCustomerModal() {
+  showAddModal.value = false
+  addCustomerError.value = ''
+}
+
+async function submitAddCustomer() {
+  addCustomerError.value = ''
+  const name = newCustomerForm.name.trim()
+  const email = newCustomerForm.email.trim()
+  if (!name) {
+    addCustomerError.value = 'Please enter the customer name.'
+    return
+  }
+  if (!email || !email.includes('@')) {
+    addCustomerError.value = 'Please enter a valid email address.'
+    return
+  }
+
+  isSavingCustomer.value = true
+  try {
+    const res = await adminStore.createCustomer({
+      name,
+      email,
+      phone: newCustomerForm.phone.trim(),
+      tier: newCustomerForm.tier,
+      location: newCustomerForm.location.trim(),
+      city: newCustomerForm.city.trim()
+    })
+    if (res.success) {
+      closeAddCustomerModal()
+      resetAddCustomerModal()
+    } else {
+      addCustomerError.value = res.message || 'Could not add customer.'
+    }
+  } finally {
+    isSavingCustomer.value = false
+  }
+}
 
 async function loadCustomers() {
   const params = {
@@ -355,7 +411,7 @@ watch(() => route.query.customerId, async (id, _, onCleanup) => {
             </div>
           </div>
 
-          <button class="btn-add-customer" @click="showAddModal = true">
+          <button class="btn-add-customer" @click="openAddCustomerModal">
             <Plus :size="16" />
             <span>Add Customer</span>
           </button>
@@ -736,6 +792,98 @@ watch(() => route.query.customerId, async (id, _, onCleanup) => {
         </div>
       </div>
     </template>
+
+    <!-- Add Customer Modal -->
+    <div v-if="showAddModal" class="cust-modal-backdrop" @click.self="closeAddCustomerModal">
+      <div class="cust-modal-card" role="dialog" aria-modal="true" aria-labelledby="add-customer-modal-title">
+        <div class="cust-modal-header">
+          <div>
+            <span class="cust-modal-eyebrow">Luméa Clientele</span>
+            <h2 id="add-customer-modal-title" class="cust-modal-title">Add New Customer</h2>
+          </div>
+          <button type="button" class="cust-modal-close" aria-label="Close modal" @click="closeAddCustomerModal">
+            <X :size="18" />
+          </button>
+        </div>
+
+        <form class="cust-modal-body" @submit.prevent="submitAddCustomer">
+          <div v-if="addCustomerError" class="cust-modal-error" role="alert">
+            {{ addCustomerError }}
+          </div>
+
+          <div class="cust-form-grid">
+            <div class="cust-field cust-field-full">
+              <label for="new-customer-name">Full Name *</label>
+              <input
+                id="new-customer-name"
+                v-model="newCustomerForm.name"
+                type="text"
+                required
+                placeholder="e.g., Sophea Chann"
+              />
+            </div>
+
+            <div class="cust-field">
+              <label for="new-customer-email">Email Address *</label>
+              <input
+                id="new-customer-email"
+                v-model="newCustomerForm.email"
+                type="email"
+                required
+                placeholder="patron@example.com"
+              />
+            </div>
+
+            <div class="cust-field">
+              <label for="new-customer-phone">Phone Number</label>
+              <input
+                id="new-customer-phone"
+                v-model="newCustomerForm.phone"
+                type="tel"
+                placeholder="+855 12 345 678"
+              />
+            </div>
+
+            <div class="cust-field">
+              <label for="new-customer-tier">Clientele Tier</label>
+              <select id="new-customer-tier" v-model="newCustomerForm.tier">
+                <option value="Member">Member (Standard)</option>
+                <option value="VIP">VIP (Radiant)</option>
+                <option value="Gold">Gold Privilege</option>
+              </select>
+            </div>
+
+            <div class="cust-field">
+              <label for="new-customer-city">City / Province</label>
+              <input
+                id="new-customer-city"
+                v-model="newCustomerForm.city"
+                type="text"
+                placeholder="Phnom Penh"
+              />
+            </div>
+
+            <div class="cust-field cust-field-full">
+              <label for="new-customer-location">Country</label>
+              <input
+                id="new-customer-location"
+                v-model="newCustomerForm.location"
+                type="text"
+                placeholder="Cambodia"
+              />
+            </div>
+          </div>
+
+          <div class="cust-modal-footer">
+            <button type="button" class="cust-btn-cancel" @click="closeAddCustomerModal">Cancel</button>
+            <button type="submit" class="cust-btn-submit" :disabled="isSavingCustomer">
+              <Save :size="15" />
+              <span>{{ isSavingCustomer ? 'Saving...' : 'Create Customer' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1805,6 +1953,176 @@ watch(() => route.query.customerId, async (id, _, onCleanup) => {
   }
   .filter-dropdowns {
     flex-wrap: wrap;
+  }
+}
+
+/* Add Customer Modal */
+.cust-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 24, 22, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+.cust-modal-card {
+  background: #FFFFFF;
+  border: 1px solid #EBE1D7;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 18px 42px rgba(45, 36, 34, 0.18);
+}
+
+.cust-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px;
+  background: #FAF6F2;
+  border-bottom: 1px solid #EFE4DA;
+}
+
+.cust-modal-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #84261B;
+  margin-bottom: 2px;
+}
+
+.cust-modal-title {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: #2D2621;
+}
+
+.cust-modal-close {
+  border: 1px solid #E5D9CE;
+  background: #FFFFFF;
+  color: #6B625C;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cust-modal-close:hover {
+  color: #84261B;
+  border-color: #84261B;
+}
+
+.cust-modal-body {
+  padding: 20px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cust-modal-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #FDF0EE;
+  border: 1px solid #E6B8B2;
+  color: #84261B;
+  font-size: 13px;
+}
+
+.cust-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cust-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cust-field-full {
+  grid-column: 1 / -1;
+}
+
+.cust-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4A403A;
+}
+
+.cust-field input,
+.cust-field select {
+  padding: 9px 12px;
+  border: 1px solid #E2D5C8;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #2D2621;
+  background: #FFFEFC;
+}
+
+.cust-field input:focus,
+.cust-field select:focus {
+  outline: none;
+  border-color: #84261B;
+}
+
+.cust-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #F3EAE2;
+}
+
+.cust-btn-cancel {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid #DFD2C5;
+  background: #FFFFFF;
+  color: #5C544E;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cust-btn-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: none;
+  background: #84261B;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cust-btn-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+@media (max-width: 560px) {
+  .cust-form-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

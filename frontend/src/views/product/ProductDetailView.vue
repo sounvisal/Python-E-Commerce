@@ -1012,7 +1012,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import ProductDetailSkeleton from '@/components/common/ProductDetailSkeleton.vue'
 import {
@@ -1061,6 +1061,7 @@ import { useNotificationStore } from '@/stores/notification'
 import { useLocaleStore } from '@/stores/locale'
 
 const route = useRoute()
+const router = useRouter()
 const hostedDeployment = import.meta.env.VITE_HOSTED_DEPLOYMENT === 'true'
 const productStore = useProductStore()
 const cartStore = useCartStore()
@@ -1439,6 +1440,15 @@ function handleAddToCart() {
   }, 2000)
 }
 
+
+function openWriteReview() {
+  if (!authStore.user) {
+    notificationStore.addToast('Please sign in to submit a review.', 'warning')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  showReviewModal.value = true
+}
 
 async function submitReview() {
   if (!product.value || !authStore.user) {

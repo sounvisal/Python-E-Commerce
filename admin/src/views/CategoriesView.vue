@@ -189,12 +189,12 @@ const saveCategory = async () => {
   }
 
   try {
-    if (modalMode.value === 'add') {
-      await adminStore.createCategory(payload)
-    } else {
-      await adminStore.updateCategory(categoryForm.id, payload)
+    const res = modalMode.value === 'add'
+      ? await adminStore.createCategory(payload)
+      : await adminStore.updateCategory(categoryForm.id, payload)
+    if (res?.success) {
+      showCategoryModal.value = false
     }
-    showCategoryModal.value = false
   } catch (err) {
     console.error('Failed to save category:', err)
   } finally {

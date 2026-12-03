@@ -65,7 +65,8 @@ RATE_LIMIT_RULES = [
     # Payments & Orders: max 40 per minute
     ("/api/payments", 40, 60),
     ("/api/orders", 40, 60),
-    ("/api/upload", 8, 60),
+    ("/api/upload/status", 120, 60),
+    ("/api/upload", 12, 60),
     # Default API limit: max 200 per minute
     ("/api", 200, 60),
 ]

@@ -155,7 +155,7 @@ export const useAdminStore = defineStore('admin', () => {
   async function fetchProducts(params = {}) {
     productsLoading.value = true
     try {
-      const res = await apiClient.get('/products', { params })
+      const res = await apiClient.get('/admin/products', { params: { limit: 1000, ...params } })
       if (res.data?.status === 'success') {
         products.value = res.data.data
         if (res.data.meta) productsMeta.value = res.data.meta
@@ -329,6 +329,22 @@ export const useAdminStore = defineStore('admin', () => {
       notifyOffline('Backend unavailable. Showing atelier cached customers.')
     } finally {
       customersLoading.value = false
+    }
+  }
+
+  async function createCustomer(payload) {
+    try {
+      const res = await apiClient.post('/admin/customers', payload)
+      if (res.data?.status === 'success') {
+        addToast(`Customer "${res.data.data.name}" added successfully`, 'success')
+        await fetchCustomers()
+        return { success: true, data: res.data.data }
+      }
+      return { success: false, message: 'Failed to create customer' }
+    } catch (err) {
+      const msg = err.response?.data?.detail || 'Failed to add customer'
+      addToast(msg, 'error')
+      return { success: false, message: msg }
     }
   }
 
@@ -522,6 +538,22 @@ export const useAdminStore = defineStore('admin', () => {
     }
   }
 
+  async function createQuiz(payload) {
+    try {
+      const res = await apiClient.post('/admin/quizzes', payload)
+      if (res.data?.status === 'success') {
+        addToast(`Quiz "${res.data.data.title}" created successfully`, 'success')
+        await fetchQuizzes()
+        return { success: true, data: res.data.data }
+      }
+      return { success: false, message: 'Failed to create quiz' }
+    } catch (err) {
+      const msg = err.response?.data?.detail || 'Failed to create quiz'
+      addToast(msg, 'error')
+      return { success: false, message: msg }
+    }
+  }
+
   async function updateQuiz(quizId, payload) {
     try {
       const res = await apiClient.put(`/admin/quizzes/${quizId}`, payload)
@@ -608,6 +640,7 @@ export const useAdminStore = defineStore('admin', () => {
     canUpload,
     fetchUploadStatus,
     fetchCustomers,
+    createCustomer,
     fetchReviews,
     updateReviewStatus,
     replyToReview,
@@ -617,6 +650,7 @@ export const useAdminStore = defineStore('admin', () => {
     quizzesLoading,
     fetchQuizzes,
     fetchQuiz,
+    createQuiz,
     updateQuiz,
     toggleQuizStatus,
   }

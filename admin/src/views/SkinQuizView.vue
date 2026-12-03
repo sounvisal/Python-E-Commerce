@@ -112,10 +112,12 @@ const currentQuestion = computed(() => {
 
 // Navigation & Actions
 function openCreateQuiz() {
+  const uniqueSuffix = Date.now()
   editingQuiz.value = {
-    id: Date.now(),
+    id: null,
+    isNew: true,
     title: 'New Diagnostic Skin Quiz',
-    slug: `quiz-${Date.now()}`,
+    slug: `quiz-${uniqueSuffix}`,
     description: 'Diagnose skin characteristics and map to curated atelier formulations.',
     status: 'draft',
     target_audience: 'Beginners',
@@ -225,10 +227,13 @@ async function saveQuiz(publish = false) {
     editingQuiz.value.status = 'active'
   }
   editingQuiz.value.questions_count = editingQuiz.value.questions_data.length
-  
-  const res = await adminStore.updateQuiz(editingQuiz.value.id, editingQuiz.value)
-  if (res.success) {
-    adminStore.addToast(publish ? 'Quiz published successfully!' : 'Quiz draft saved successfully!', 'success')
+
+  const { isNew, id, ...payload } = editingQuiz.value
+  const res = isNew || !id
+    ? await adminStore.createQuiz(payload)
+    : await adminStore.updateQuiz(id, payload)
+  if (res.success && res.data) {
+    editingQuiz.value = { ...JSON.parse(JSON.stringify(res.data)), isNew: false }
   }
 }
 
